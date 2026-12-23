@@ -101,7 +101,10 @@ export function acceptProof(
   }
   for (const item of items)
     for (const o of item.open)
-      if (!accepted.get(item.id)!.some((c) => c.show[0] <= o.show[0] && o.show[1] <= c.show[1]))
+      if (
+        !accepted.get(item.id)!.some((c) => c.show[0] <= o.show[0] && o.show[1] <= c.show[1]) &&
+        !review.get(item.id)!.some((r) => r.quote.includes(item.text.slice(...o.show)))
+      )
         review
           .get(item.id)!
           .push({ quote: item.text.slice(...o.show), say: "", why: "unanswered" });

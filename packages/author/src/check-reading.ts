@@ -23,7 +23,9 @@ export function checkReading(show: string, say: string): string[] {
   if (say.trim() === "") return ["empty reading"];
   if (say.length > Math.max(16, show.length * 6)) problems.push("reading is too long");
   let rest = say.replaceAll("幺", "一").replaceAll("两", "二").replace(/\s+/g, "");
-  for (const [number] of show.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?/g)) {
+  // Longest first, or the 1 of "1/2^128" would use up the start of 一百二十八.
+  const numbers = [...show.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?/g)].map(([n]) => n);
+  for (const number of numbers.sort((a, b) => b.length - a.length)) {
     const plain = number.replaceAll(",", "");
     const forms = [
       numberZh(number),

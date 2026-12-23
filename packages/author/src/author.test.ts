@@ -70,6 +70,7 @@ test("a correction beats the lexicon, and the lexicon beats rules", () => {
 test("readings that lose a number or sign are rejected", () => {
   expect(checkReading("17–25%", "百分之十七到二十五")).toEqual([]);
   expect(checkReading("2^32", "二的三十二次方")).toEqual([]);
+  expect(checkReading("1/2^128", "二的一百二十八次方分之一")).toEqual([]);
   expect(checkReading("2^32", "二百三十二")).not.toEqual([]);
   expect(checkReading("17–25%", "百分之十七，二十五")).not.toEqual([]);
   expect(checkReading("a >= 5", "a 小于五")).not.toEqual([]);
