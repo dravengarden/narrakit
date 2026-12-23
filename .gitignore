@@ -1,0 +1,9 @@
+node_modules/
+.venv/
+.cache/
+out/
+*.wav
+*.mp3
+*.pt
+*.safetensors
+voices/private/

@@ -1,0 +1,190 @@
+# Original sentences modelled on technical Chinese prose. ⟦shown|spoken|pinyin⟧ marks a reading.
+## polyphone
+崩溃恢复时，数据库会⟦重放|重放|chong2 fang4⟧日志。
+请求失败以后，客户端会自动⟦重试|重试|chong2 shi4⟧三次。
+这个锁是⟦可重入|可重入|ke3 chong2 ru4⟧的。
+更新一行之前，先给它加上⟦行锁|行锁|hang2 suo3⟧。
+这张表按列存储，不按⟦行|行|hang2⟧存储。
+结果集有十万⟦行|行|hang2⟧，分页读取更稳。
+两次提交之间的⟦差分|差分|cha1 fen1⟧很小。
+这两个指标⟦相差|相差|xiang1 cha4⟧不到一倍。
+误⟦差|差|cha1⟧会随着步数累积。
+⟦长尾|长尾|chang2 wei3⟧请求拖慢了整体延迟。
+队列的⟦长度|长度|chang2 du4⟧一直在⟦增长|增长|zeng1 zhang3⟧。
+每个区块只记录前一个区块的⟦散列|散列|san3 lie4⟧值。
+把数据⟦分散|分散|fen1 san4⟧到多台机器上。
+⟦调度|调度|diao4 du4⟧器决定下一个运行的线程。
+上线之前先⟦调整|调整|tiao2 zheng3⟧参数。
+这个函数会⟦调用|调用|diao4 yong4⟧自己。
+⟦朝向|朝向|chao2 xiang4⟧相反的两笔交易会互相抵消。
+主节点⟦处理|处理|chu3 li3⟧写入，从节点负责读取。
+错误发生在同一⟦处|处|chu4⟧。
+重复的数据会⟦占用|占用|zhan4 yong4⟧大量内存。
+⟦量化|量化|liang4 hua4⟧交易首先要控制风险。
+先⟦测量|测量|ce4 liang2⟧，再优化。
+编译器会把常量⟦折叠|折叠|zhe2 die2⟧起来。
+这个⟦数组|数组|shu4 zu3⟧里的元素要先⟦数一数|数一数|shu3 yi4 shu3⟧。
+缓存⟦命中|命中|ming4 zhong4⟧以后，不再访问磁盘。
+系统会在⟦空闲|空闲|kong4 xian2⟧的时候整理碎片。
+磁盘上还有很多⟦空洞|空洞|kong1 dong4⟧。
+两个副本的数据必须⟦相同|相同|xiang1 tong2⟧。
+⟦应用|应用|ying4 yong4⟧层不⟦应该|应该|ying1 gai1⟧关心重传。
+权限检查⟦只|只|zhi3⟧做一次。
+## acronym
+先写 ⟦WAL|W A L⟧，再改数据页。
+⟦TLS|T L S⟧ 握手发生在 ⟦TCP|T C P⟧ 连接建立之后。
+⟦CPU|C P U⟧ 的缓存比内存快得多。
+⟦JSON|Jason⟧ 比 ⟦CSV|C S V⟧ 更适合嵌套数据。
+⟦SQL|S Q L⟧ 是声明式语言。
+⟦GPU|G P U⟧ 擅长并行计算。
+⟦EVM|E V M⟧ 按操作码收取费用。
+⟦MEV|M E V⟧ 来自交易顺序。
+⟦UTXO|U T X O⟧ 模型没有账户余额。
+这次升级实现了 ⟦EIP-4844|E I P 四八四四⟧。
+代币遵循 ⟦ERC-20|E R C 二十⟧ 标准。
+⟦HTTP/3|H T T P 三⟧ 建立在 ⟦QUIC|quick⟧ 之上。
+⟦DNS|D N S⟧ 解析失败会拖慢首屏。
+⟦RAM|ram⟧ 断电之后不保留数据。
+⟦MVCC|M V C C⟧ 让读操作不阻塞写操作。
+⟦LLM|L L M⟧ 一次只生成一个词元。
+⟦RL|R L⟧ 需要设计奖励函数。
+这个 ⟦SDK|S D K⟧ 封装了全部 ⟦API|A P I⟧。
+⟦CI|C I⟧ 失败时不能合并。
+⟦AMM|A M M⟧ 用公式给资产定价。
+⟦NAT|nat⟧ 会改写源地址。
+⟦IPv6|I P V 六⟧ 地址有一百二十八位。
+⟦eBPF|E B P F⟧ 程序运行在内核里。
+⟦ACID|acid⟧ 是事务的四个性质。
+⟦VACUUM|vacuum⟧ 会回收死元组。
+## mixed
+读请求走 replica，写请求走 primary。
+每次 commit 之后都要跑一遍测试。
+这个 bug 只在高并发下出现。
+checkpoint 越频繁，恢复就越快。
+context window 不是越大越好。
+把 feature flag 默认关掉。
+先看 trace，再看 log。
+rollback 之前确认没有新的写入。
+backtest 好看不代表实盘能赚钱。
+agent 每一轮都会重新读取上下文。
+用 benchmark 证明它真的更快。
+这里的 cache miss 比想象中贵。
+stream 断开以后要能 resume。
+latency 和 throughput 往往要做取舍。
+deploy 之后先观察十分钟。
+这个 lifetime 比函数体更长。
+router 根据 path 选择 handler。
+token 用完以后请求会被拒绝。
+别在 hot path 里分配内存。
+sandbox 限制了程序能访问的文件。
+## number
+吞吐量提高了 ⟦30%|百分之三十⟧。
+胜率在 ⟦45–55%|百分之四十五到百分之五十五⟧ 之间。
+平均误差是 ⟦0.79%|百分之零点七九⟧。
+收益率是 ⟦-3.5%|负百分之三点五⟧。
+一共有 ⟦30,000|三万⟧ 个节点。
+每秒处理 ⟦1,250|一千二百五十⟧ 个请求。
+延迟从 ⟦350 ms|三百五十毫秒⟧ 降到 ⟦20 ms|二十毫秒⟧。
+内存占用是 ⟦16 GB|十六 G B⟧。
+单个文件不超过 ⟦25 MB|二十五 M B⟧。
+主频是 ⟦3.2 GHz|三点二 G 赫兹⟧。
+圆周率约等于 ⟦3.14159|三点一四一五九⟧。
+耗时大约 ⟦5–10|五到十⟧ 分钟。
+学习率设为 ⟦0.001|零点零零一⟧。
+重试次数上限是 ⟦105|一百零五⟧。
+奖池里有 ⟦2,000,000|二百万⟧ 美元。
+正确率从 ⟦92.5%|百分之九十二点五⟧ 降到 ⟦87%|百分之八十七⟧。
+每个区块间隔 ⟦12|十二⟧ 秒。
+大约 ⟦1/3|三分之一⟧ 的请求来自缓存。
+加速比是 ⟦4x|四倍⟧。
+误差在 ⟦±2%|正负百分之二⟧ 以内。
+## version-date
+升级到 ⟦v3.2.1|三点二点一⟧ 版以后问题消失了。
+⟦2024-03-13|二零二四年三月十三日⟧ 完成主网升级。
+这个漏洞在 ⟦2023-07|二零二三年七月⟧ 被公开。
+⟦2008|二零零八⟧ 年发布了白皮书。
+⟦PostgreSQL 17|Postgres Q L 十七⟧ 改进了备份。
+⟦Python 3.12|Python 三点一二⟧ 去掉了旧接口。
+⟦Node 24|Node 二十四⟧ 已经支持这个语法。
+见第 ⟦3.2|三点二⟧ 节。
+代码在第 ⟦42|四十二⟧ 行。
+端口是 ⟦8080|八零八零⟧。
+错误码是 ⟦404|四零四⟧。
+服务器返回了 ⟦503|五零三⟧。
+会议在 ⟦14:30|十四点三十分⟧ 开始。
+从 ⟦2019|二零一九⟧ 年到 ⟦2023|二零二三⟧ 年一直在增长。
+⟦Rust 1.85|Rust 一点八五⟧ 稳定了这个特性。
+## identifier
+先调用 ⟦run_turn|run turn⟧，再检查结果。
+字段 ⟦is_error|is error⟧ 表示是否失败。
+⟦CostTracker|Cost Tracker⟧ 负责统计费用。
+把 ⟦max_connections|max connections⟧ 调到两百。
+⟦fsync()|F sync⟧ 返回以后才算落盘。
+在 ⟦useEffect|use effect⟧ 里订阅事件。
+⟦getUserById|get user by I D⟧ 可能返回空值。
+⟦ClickHouse|Click House⟧ 是列式数据库。
+⟦DeepSeek|Deep Seek⟧ 开源了模型权重。
+打开 ⟦README.md|read me 文件⟧ 看说明。
+配置写在 ⟦Cargo.toml|cargo toml⟧ 里。
+修改 ⟦/etc/hosts|E T C 目录下的 hosts 文件⟧ 需要管理员权限。
+⟦std::move|std move⟧ 并不移动任何数据。
+类型是 ⟦Vec<u8>|U 八的 vec⟧。
+返回 ⟦Result<T, E>|result 类型⟧ 而不是抛出异常。
+⟦foo.bar|foo 点 bar⟧ 是一次属性访问。
+变量名从 ⟦tmp|temp⟧ 改成 ⟦buffer|buffer⟧。
+服务监听 ⟦127.0.0.1:8080|本机的八零八零端口⟧。
+⟦async/await|async await⟧ 让异步代码更好读。
+⟦k8s|kubernetes⟧ 会自动重启失败的容器。
+## command
+用 ⟦ps|P S⟧ 查看进程。
+用 ⟦ss -tlnp|S S 命令⟧ 查看监听端口。
+运行 ⟦git rebase -i|git rebase 交互模式⟧ 整理提交。
+执行 ⟦npm install|N P M install⟧ 安装依赖。
+用 ⟦journalctl -u nginx|journal control 命令⟧ 查看服务日志。
+千万别直接运行 ⟦rm -rf /|删除根目录的命令⟧。
+用 ⟦grep|grep⟧ 过滤出错误行。
+加上 ⟦--dry-run|dry run 参数⟧ 先预演一遍。
+⟦chmod +x|用 chmod 加上可执行权限⟧ 以后就能运行。
+用 ⟦curl|curl⟧ 发送一个请求。
+先 ⟦cd|C D⟧ 到项目目录。
+⟦sudo|sudo⟧ 会以管理员身份执行。
+⟦kubectl get pods|kube control get pods⟧ 列出所有容器组。
+⟦docker compose up|docker compose up⟧ 启动全部服务。
+用 ⟦Ctrl+C|Control C⟧ 停止程序。
+## formula
+排序的复杂度是 ⟦O(n log n)|O n log n⟧。
+两层循环就是 ⟦O(n²)|O n 平方⟧。
+查表只要 ⟦O(1)|O 一⟧。
+地址空间有 ⟦2^32|二的三十二次方⟧ 个字节。
+哈希碰撞的概率约为 ⟦1/2^128|二的一百二十八次方分之一⟧。
+如果 ⟦n ≥ 3f + 1|n 大于等于三 f 加一⟧，系统就能容错。
+权重满足 ⟦w₁ + w₂ = 1|w 一加 w 二等于一⟧。
+⟦P(A∣B)|在 B 发生的条件下 A 的概率⟧ 不等于 ⟦P(A)|A 的概率⟧。
+梯度下降每一步更新 ⟦θ ← θ − η∇L|theta，减去学习率乘以损失的梯度⟧。
+储备满足 ⟦x · y = k|x 乘 y 等于 k⟧。
+均值是 ⟦μ|miu⟧，标准差是 ⟦σ|sigma⟧。
+当 ⟦x → 0|x 趋近于零⟧ 时，极限等于一。
+夏普比率 ⟦> 2|大于二⟧ 就要小心过拟合。
+检查 ⟦a == b|a 是否等于 b⟧。
+结果在 ⟦[0, 1]|零到一的闭区间⟧ 之内。
+误差小于 ⟦1e-6|十的负六次方⟧。
+⟦√n|根号 n⟧ 个样本就够了。
+能量是 ⟦E = mc²|E 等于 m c 平方⟧。
+条件是 ⟦i < n|i 小于 n⟧。
+⟦Δt|delta t⟧ 越小，模拟越精确。
+## symbol
+业绩差 ⟦→|，导致⟧ 被赎回 ⟦→|，带来⟧ 卖压。
+源码 ⟦→|，经过编译，变成⟧ 目标文件。
+虚拟地址 ⟦→|映射到⟧ 物理页帧。
+延迟 ⟦↓|下降⟧，吞吐 ⟦↑|上升⟧。
+读 ⟦/|或⟧ 写都要经过锁。
+输入 ⟦+|加上⟧ 状态，得到新的状态。
+主库 ⟦⇄|和⟧ 从库互相检测心跳。
+⟦A/B|A B⟧ 测试需要足够的样本。
+客户端 ⟦&|和⟧ 服务器共用一套协议。
+代码 ⟦≠|不等于⟧ 文档。
+涨跌各 ⟦50/50|一半⟧。
+邮件发给 ⟦@team|team 小组⟧。
+问题编号是 ⟦#128|一百二十八号⟧。
+第一步（必做）先备份。
+结论——这个方案可行。
