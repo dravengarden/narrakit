@@ -63,3 +63,21 @@ export function seekTo(bundle: Bundle, block: string, place?: number | string): 
   }
   return units[0]?.startMs;
 }
+
+/** The matching media time in another voice, or undefined when the words differ. */
+export function switchVoice(from: Bundle, to: Bundle, ms: number): number | undefined {
+  if (from.script !== to.script) return undefined;
+  const pieces = (b: Bundle) =>
+    b.units.flatMap((u): readonly { readonly startMs: number; readonly endMs: number }[] =>
+      u.kind === "prose" ? [u] : u.beats,
+    );
+  const old = pieces(from);
+  const next = pieces(to);
+  const i = lastStarted(old, ms);
+  const a = old[i];
+  const b = next[i];
+  if (!a || !b) return 0;
+  if (ms >= a.endMs) return next[i + 1]?.startMs ?? b.endMs;
+  const done = (ms - a.startMs) / Math.max(1, a.endMs - a.startMs);
+  return Math.round(b.startMs + done * (b.endMs - b.startMs));
+}

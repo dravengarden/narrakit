@@ -12,6 +12,8 @@ lint:
 
 typecheck:
     bunx tsc --noEmit -p tsconfig.json
+    bunx tsc --noEmit -p packages/dom
+    bunx tsc --noEmit -p packages/cli
 
 test:
     bun test

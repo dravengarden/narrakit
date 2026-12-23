@@ -67,7 +67,7 @@ export function projectWords(
   }
   return words.map((list, i) => {
     const backwards = list.some(
-      (w, j) => w.endMs < w.startMs || w.startMs < (list[j - 1]?.startMs ?? 0),
+      (w, j) => w.endMs < w.startMs || w.startMs < (list[j - 1]?.startMs ?? w.startMs),
     );
     const instant = list.filter((w) => w.endMs - w.startMs < 20).length;
     return bad.has(i) || backwards || instant * 3 > list.length ? null : list;

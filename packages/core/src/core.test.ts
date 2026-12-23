@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
-import { type Bundle, checkBundle, cueAt, isTarget, seekTo } from "./index.ts";
+import { type Bundle, checkBundle, cueAt, isTarget, seekTo, switchVoice } from "./index.ts";
 
 const bundle: Bundle = {
   schema: 1,
   revision: "r1",
   document: "d1",
+  script: "s1",
+  voice: "a",
   lang: "zh",
   audio: { digest: "a", durationMs: 5000 },
   units: [
@@ -82,4 +84,28 @@ test("targets are a closed set", () => {
   for (const ok of ["block", "line:3", "cell:2,1", "node:A", "edge:A>B#2"])
     expect(isTarget(ok)).toBe(true);
   for (const no of ["line:0", "row:x", "edge:A", "#id"]) expect(isTarget(no)).toBe(false);
+});
+
+test("switching voice keeps the sentence and the place inside it", () => {
+  const slow: Bundle = {
+    ...bundle,
+    voice: "b",
+    audio: { digest: "b", durationMs: 10_000 },
+    units: bundle.units.map((u) =>
+      u.kind === "prose"
+        ? { ...u, startMs: 0, endMs: 4000, words: [] }
+        : {
+            ...u,
+            startMs: 4600,
+            endMs: 10_000,
+            beats: u.beats.map((b) => ({ ...b, startMs: b.startMs * 2, endMs: b.endMs * 2 })),
+          },
+    ),
+  };
+  expect(checkBundle(slow)).toEqual([]);
+  expect(switchVoice(bundle, slow, 1000)).toBe(2000);
+  expect(switchVoice(bundle, slow, 3500)).toBe(7000);
+  // In the pause after a sentence, start the next one rather than replay the last word.
+  expect(switchVoice(bundle, slow, 2100)).toBe(4600);
+  expect(switchVoice(bundle, { ...slow, script: "other" }, 1000)).toBeUndefined();
 });

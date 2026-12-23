@@ -7,3 +7,4 @@ out/
 *.pt
 *.safetensors
 voices/private/
+dist/

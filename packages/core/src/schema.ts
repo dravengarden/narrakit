@@ -60,6 +60,9 @@ export interface Bundle {
   readonly revision: string;
   /** Revision of the document the narration was made from. */
   readonly document: string;
+  /** Bundles with the same script are the same words and beats in different voices. */
+  readonly script: string;
+  readonly voice: string;
   readonly lang: string;
   readonly audio: { readonly digest: string; readonly durationMs: number };
   readonly units: readonly Unit[];

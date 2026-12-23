@@ -1,0 +1,15 @@
+{
+  "name": "@narrakit/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "narrakit": "./src/main.ts"
+  },
+  "dependencies": {
+    "@narrakit/author": "workspace:*",
+    "@narrakit/core": "workspace:*",
+    "@narrakit/dom": "workspace:*",
+    "linkedom": "^0.18.12"
+  }
+}
