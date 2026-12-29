@@ -4,7 +4,16 @@ node_modules/
 out/
 *.wav
 *.mp3
+*.m4a
+*.mp4
+*.caf
+*.flac
+*.ogg
+*.opus
 *.pt
 *.safetensors
+*.onnx
+*.gguf
+*.bin
 voices/private/
 dist/
