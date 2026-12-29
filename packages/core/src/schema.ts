@@ -1,7 +1,10 @@
+/** Block list version understood by the author and player. */
+export const BLOCK_CONTRACT = 4;
+
 /** Half-open range in UTF-16 code units of a unit's canonical text. */
 export type Range = readonly [start: number, end: number];
 
-export type UnitKind = "prose" | "code" | "table" | "diagram" | "math" | "image";
+export type UnitKind = "prose" | "code" | "table" | "diagram" | "component" | "math" | "image";
 
 /** A run of canonical text and how it is spoken. Segments cover the text in order, without gaps. */
 export interface Segment {
@@ -56,6 +59,7 @@ export type Unit = ProseUnit | BlockUnit;
 
 export interface Bundle {
   readonly schema: 1;
+  readonly contract?: number;
   /** Changes whenever anything a player binds to changes. */
   readonly revision: string;
   /** Revision of the document the narration was made from. */
@@ -72,7 +76,7 @@ const TARGET =
   /^(block|line:[1-9]\d*(-[1-9]\d*)?|row:[1-9]\d*|col:[1-9]\d*|cell:[1-9]\d*,[1-9]\d*|node:[^\s>#]+|edge:[^\s>#]+>[^\s>#]+(#[1-9]\d*)?)$/;
 
 export function isTarget(value: string): boolean {
-  if (!TARGET.test(value)) return false;
+  if (!TARGET.test(value) || (value.startsWith("edge:") && value.endsWith("#1"))) return false;
   const lines = /^line:(\d+)-(\d+)$/.exec(value);
   return !lines || Number(lines[1]) <= Number(lines[2]);
 }
@@ -116,10 +120,18 @@ export function checkBundle(bundle: Bundle): string[] {
         from = beat.endMs;
         if (beat.targets.length === 0) problems.push(`${where}: no target`);
         for (const t of beat.targets)
-          if (!isTarget(t)) problems.push(`${where}: invalid target ${t}`);
+          if (!(unit.kind === "component" ? componentKey(t) : isTarget(t)))
+            problems.push(`${where}: invalid target ${t}`);
         words(where, beat.words, beat.say.length, beat.startMs, beat.endMs);
       }
     }
   }
   return problems;
+}
+
+// Component keys are opaque and must also be checked against the source at authoring time.
+export function componentKey(key: string): boolean {
+  return (
+    typeof key === "string" && key.trim() !== "" && !(/^edge:/.test(key) && key.endsWith("#1"))
+  );
 }

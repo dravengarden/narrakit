@@ -14,7 +14,7 @@ export interface LexiconEntry {
 export interface Correction {
   readonly show: Range;
   readonly say: string;
-  readonly by: "human" | "model";
+  readonly by: "human" | "model" | "rule:math";
   /** Tone-numbered pinyin, one syllable per character. */
   readonly pinyin?: string;
 }
@@ -169,6 +169,14 @@ export function resolveZh(
   lexicon: readonly LexiconEntry[] = [],
   corrections: readonly Correction[] = [],
 ): Resolution {
+  return resolveText(text, lexicon, corrections, "zh");
+}
+export function resolveText(
+  text: string,
+  lexicon: readonly LexiconEntry[] = [],
+  corrections: readonly Correction[] = [],
+  lang: string,
+): Resolution {
   const taken: AuthoredSegment[] = [];
   const free = (s: number, e: number) => taken.every((t) => e <= t.show[0] || t.show[1] <= s);
   const take = (s: number, e: number, say: string, by: string, pinyin?: string) => {
@@ -200,7 +208,7 @@ export function resolveZh(
       if (open(m.index, e) && !/^https?:/.test(text.slice(Math.max(0, m.index - 6)).trimStart()))
         unresolved.push({ show: [m.index, e], why });
     }
-  for (const [name, pattern, say] of RULES_ZH)
+  for (const [name, pattern, say] of /^en/i.test(lang) ? RULES_EN : RULES_ZH)
     for (const m of text.matchAll(pattern)) {
       const reading = say(m);
       const e = m.index + m[0].length;
@@ -229,4 +237,48 @@ export function resolveZh(
 
 export function spoken(segments: readonly Segment[]): string {
   return segments.map((s) => s.say).join("");
+}
+
+const small =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
+const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+function cardinal(n: number): string {
+  if (n < 20) return small[n]!;
+  if (n < 100) return tens[Math.floor(n / 10)]! + (n % 10 ? ` ${cardinal(n % 10)}` : "");
+  for (const [scale, name] of [
+    [1e9, "billion"],
+    [1e6, "million"],
+    [1000, "thousand"],
+    [100, "hundred"],
+  ] as const)
+    if (n >= scale)
+      return `${cardinal(Math.floor(n / scale))} ${name}${n % scale ? ` ${cardinal(n % scale)}` : ""}`;
+  throw new RangeError("invalid number");
+}
+
+const RULES_EN: readonly Rule[] = [
+  [
+    "big-o",
+    /\bO\((1|n|m|nm|log n|n log n|n²|n\^2)\)/g,
+    (m) =>
+      "O " +
+      (m[1] === "1" ? "one" : m[1] === "nm" ? "n m" : /^n[²^]/.test(m[1]!) ? "n squared" : m[1]),
+  ],
+  ["initialism", /\b[A-Z]{2,5}\b/g, (m) => spell(m[0])],
+  [
+    "number",
+    /(?<![\w.:-])(0|[1-9]\d{0,11})(?:\.(\d+))?(%)?(?!\w|[.:]\d)/g,
+    (m) =>
+      cardinal(Number(m[1])) +
+      (m[2] ? ` point ${[...m[2]].map((d) => small[Number(d)]).join(" ")}` : "") +
+      (m[3] ? " percent" : ""),
+  ],
+];
+
+export function mathReading(tex: string, lang: string): string | undefined {
+  const clean = tex.trim();
+  if (!/^O\((1|n|m|nm|log n|n log n|n²|n\^2)\)$/.test(clean)) return;
+  return spoken(resolveText(clean, [], [], lang).segments);
 }

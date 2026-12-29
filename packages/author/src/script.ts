@@ -2,7 +2,6 @@ import {
   type Beat,
   type Bundle,
   checkBundle,
-  isTarget,
   type ProseUnit,
   type Segment,
   textDigest,
@@ -11,23 +10,23 @@ import {
   type Word,
 } from "@narrakit/core";
 import { type AlignedToken, projectWords } from "./align.ts";
+import { type Input, offers, type SourceBlock, source, sourceKeys } from "./blocks.ts";
 import { stageKey } from "./key.ts";
 import { parseMarkup } from "./markup.ts";
 import { acceptProof, type ProofItem } from "./proofread.ts";
-import { type AuthoredSegment, type LexiconEntry, resolveZh, spoken } from "./resolve.ts";
-
-/** A block of the page, as written by the host adapter. */
-export interface SourceBlock {
-  readonly id: string;
-  readonly hash: string;
-  readonly kind: Exclude<UnitKind, "math" | "image">;
-  readonly tag: string;
-  readonly text: string;
-  readonly targets: readonly string[];
-}
+import {
+  type AuthoredSegment,
+  type Correction,
+  type LexiconEntry,
+  mathReading,
+  resolveText,
+  spoken,
+} from "./resolve.ts";
 
 /** The part people and models write; everything else is derived from it. */
 export interface Authoring {
+  /** Reviewed inline readings by block id and absolute UTF-16 position. */
+  readonly formulas?: Readonly<Record<string, string>>;
   /** Proofreading answers, in the format `proofPrompt` asks for. */
   readonly readings: readonly unknown[];
   /** Beats by block id. `say` may contain ⟦shown|spoken|pinyin⟧. An empty list skips the block. */
@@ -50,6 +49,9 @@ export interface Chunk {
 }
 
 export interface Script {
+  readonly contract?: number;
+  readonly lang: string;
+  readonly sources: Readonly<Record<string, string>>;
   readonly document: string;
   readonly revision: string;
   readonly units: readonly (
@@ -75,7 +77,7 @@ export function splitSentences(text: string): { offset: number; text: string }[]
   for (const m of text.matchAll(/.+?(?:[。！？；…]+[”’」』）)]*|[.?!](?=\s+["“A-Z])|$)/gsu)) {
     const lead = m[0].length - m[0].trimStart().length;
     const body = m[0].trim();
-    if (/[\p{L}\p{N}]/u.test(body)) out.push({ offset: m.index + lead, text: body });
+    if (/[\p{L}\p{N}\uFFFC]/u.test(body)) out.push({ offset: m.index + lead, text: body });
   }
   return out;
 }
@@ -83,19 +85,49 @@ export function splitSentences(text: string): { offset: number; text: string }[]
 const idOf = (block: SourceBlock, offset: number) => `${block.id}:${offset}`;
 
 /** Sentences for the proofreader, with the places the rules left open. */
-export function proofItems(
-  blocks: readonly SourceBlock[],
-  lexicon: readonly LexiconEntry[],
-): ProofItem[] {
+export function proofItems(input: Input, lexicon: readonly LexiconEntry[]): ProofItem[] {
+  const { blocks, lang } = source(input);
   return blocks
     .filter((b) => b.kind === "prose")
     .flatMap((b) =>
       splitSentences(b.text).map((s) => ({
         id: idOf(b, s.offset),
         text: s.text,
-        open: resolveZh(s.text, lexicon).unresolved,
+        open: sentence(b, s, lang, lexicon).unresolved,
       })),
     );
+}
+
+function sentence(
+  b: SourceBlock,
+  s: { text: string; offset: number },
+  lang: string,
+  lexicon: readonly LexiconEntry[],
+  author?: Authoring,
+  problems?: string[],
+  accepted: readonly Correction[] = [],
+) {
+  const corrections = [...accepted];
+  for (const f of b.formulas ?? []) {
+    const i = f.at - s.offset;
+    if (i < 0 || i >= s.text.length) continue;
+    const key = idOf(b, f.at);
+    const authored = author?.formulas?.[key];
+    const reading = authored ?? mathReading(f.tex, lang);
+    if (!reading?.trim() || /[\\^_{}$\uFFFC]/.test(reading)) {
+      problems?.push(`${key} line ${b.line}: needs a spoken formula for ${f.tex}`);
+    }
+    if (accepted.some((c) => c.show[0] <= i && i < c.show[1])) {
+      problems?.push(`${key}: a proof correction overlaps a formula`);
+      continue;
+    }
+    corrections.push({
+      show: [i, i + 1],
+      say: reading ?? "",
+      by: authored === undefined ? "rule:math" : "human",
+    });
+  }
+  return resolveText(s.text, lexicon, corrections, lang);
 }
 
 function engineText(segments: readonly AuthoredSegment[]): string {
@@ -110,12 +142,20 @@ function engineText(segments: readonly AuthoredSegment[]): string {
 
 /** Joins the page and the authored parts, or lists everything that is still undecided. */
 export function buildScript(
-  blocks: readonly SourceBlock[],
+  input: Input,
   authoring: Authoring,
   lexicon: readonly LexiconEntry[],
 ): { script: Script; problems: string[] } {
   const problems: string[] = [];
-  const items = proofItems(blocks, lexicon);
+  const { blocks, lang, contract } = source(input);
+  const items = proofItems(input, lexicon);
+  const formulas = new Set(
+    blocks
+      .filter((b) => b.kind === "prose")
+      .flatMap((b) => b.formulas?.map((f) => idOf(b, f.at)) ?? []),
+  );
+  for (const key of Object.keys(authoring.formulas ?? {}))
+    if (!formulas.has(key)) problems.push(`reading for unknown formula ${key}`);
   const known = new Set(items.map((i) => i.id));
   for (const r of authoring.readings as { id?: unknown; quote?: unknown }[])
     if (!known.has(String(r.id)))
@@ -127,8 +167,13 @@ export function buildScript(
   const units: Script["units"][number][] = [];
   const chunks: Chunk[] = [];
   const add = (pieces: Piece[], pauseMs: number) => {
-    const all = pieces.flatMap((p) => p.segments);
-    chunks.push({ pieces, say: spoken(all), engineText: engineText(all), pauseMs });
+    const separator = /^en/i.test(lang) ? " " : "";
+    chunks.push({
+      pieces,
+      say: pieces.map((p) => spoken(p.segments)).join(separator),
+      engineText: pieces.map((p) => engineText(p.segments)).join(separator),
+      pauseMs,
+    });
   };
   for (const block of blocks) {
     const at = { block: block.id, blockHash: block.hash };
@@ -138,7 +183,15 @@ export function buildScript(
       for (const s of splitSentences(block.text)) {
         const { accepted, review } = proof.get(idOf(block, s.offset))!;
         for (const r of review) problems.push(`${s.text}\n  ${r.quote} -> ${r.say}: ${r.why}`);
-        const { segments, unresolved } = resolveZh(s.text, lexicon, accepted);
+        const { segments, unresolved } = sentence(
+          block,
+          s,
+          lang,
+          lexicon,
+          authoring,
+          problems,
+          accepted,
+        );
         for (const u of unresolved)
           problems.push(`${s.text}\n  undecided: ${s.text.slice(...u.show)}`);
         const length = spoken(segments).length;
@@ -160,9 +213,23 @@ export function buildScript(
       if (group.length > 0) add(group, /^h\d$/.test(block.tag) ? 650 : 450);
       continue;
     }
-    const beats = authoring.beats[block.id];
+    const where = block.line === undefined ? block.id : `${block.id} line ${block.line}`;
+    const draft =
+      block.kind === "component"
+        ? (block.spoken ?? block.text)
+        : block.kind === "image"
+          ? block.text
+          : block.kind === "math"
+            ? mathReading(block.text, lang)
+            : undefined;
+    const written = authoring.beats[block.id];
+    if (block.kind === "component" && block.spoken === "") {
+      if (written?.length) problems.push(`${where}: silent component cannot have beats`);
+      continue;
+    }
+    const beats = written ?? (draft ? [{ targets: ["block"], say: draft }] : undefined);
     if (!beats) {
-      problems.push(`${block.kind} ${block.id} has no beats: ${block.text.slice(0, 60)}`);
+      problems.push(`${block.kind} ${where} has no beats: ${block.text.slice(0, 60)}`);
       continue;
     }
     if (beats.length === 0) continue;
@@ -170,21 +237,20 @@ export function buildScript(
     let size = 0;
     const kept: Pick<Beat, "targets" | "say">[] = [];
     for (const [i, beat] of beats.entries()) {
-      for (const t of beat.targets) {
-        const range = /^line:(\d+)-(\d+)$/.exec(t);
-        const exists = range
-          ? block.targets.includes(`line:${range[1]}`) && block.targets.includes(`line:${range[2]}`)
-          : t === "block" || block.targets.includes(t);
-        if (!isTarget(t) || !exists) problems.push(`${block.id}: no target ${t}`);
-      }
-      const { show, spans } = parseMarkup(beat.say);
-      const { segments, unresolved } = resolveZh(
+      if (!beat.targets.length) problems.push(`${where}: empty targets`);
+      for (const t of beat.targets)
+        if (!offers(block, t)) problems.push(`${where}: no target ${t}`);
+      const { show, spans } = written ? parseMarkup(beat.say) : { show: beat.say, spans: [] };
+      const { segments, unresolved } = resolveText(
         show,
         lexicon,
         spans.map((s) => ({ ...s, by: "human" as const })),
+        lang,
       );
       for (const u of unresolved)
         problems.push(`${block.id}: undecided in beat: ${show.slice(...u.show)}`);
+      if (block.kind === "math" && /[\\^_{}$\uFFFC]/.test(spoken(segments)))
+        problems.push(`${where}: expected a spoken formula`);
       size += spoken(segments).length;
       kept.push({ targets: beat.targets, say: show });
       add([{ unit: units.length, beat: i, segments }], i === beats.length - 1 ? 550 : 250);
@@ -194,9 +260,20 @@ export function buildScript(
   }
   const document = textDigest(blocks.map((b) => b.id).join("\n"));
   const revision = textDigest(
-    JSON.stringify([units, chunks.map((c) => [c.engineText, c.pauseMs])]),
+    JSON.stringify([lang, contract, units, chunks.map((c) => [c.engineText, c.pauseMs])]),
   );
-  return { script: { document, revision, units, chunks }, problems };
+  return {
+    script: {
+      lang,
+      ...(contract && { contract }),
+      sources: sourceKeys(input),
+      document,
+      revision,
+      units,
+      chunks,
+    },
+    problems,
+  };
 }
 
 export interface VoiceRecipe {
@@ -290,6 +367,8 @@ export function buildBundle(
     document: script.document,
     script: script.revision,
     ...info,
+    lang: script.lang ?? info.lang,
+    ...(script.contract && { contract: script.contract }),
     units,
   };
   const bundle: Bundle = { ...body, revision: textDigest(JSON.stringify(body)) };

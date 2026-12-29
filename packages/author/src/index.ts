@@ -1,4 +1,5 @@
 export * from "./align.ts";
+export * from "./blocks.ts";
 export * from "./check-reading.ts";
 export * from "./key.ts";
 export * from "./markup.ts";

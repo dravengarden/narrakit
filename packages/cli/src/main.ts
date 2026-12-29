@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /**
+ * narrakit blocks <list.json> <work> [lexicon.json] [previous-script.json]
  * narrakit draft  <page.html> <selector> <work>                      what still needs a person or model
  * narrakit chunks <work> <authoring.json> <lexicon.json> <voice.json> what to synthesize
  * narrakit bundle <work> <voice.json> <out-base>                     finished audio and bundle
@@ -10,8 +11,10 @@ import { mkdir } from "node:fs/promises";
 import {
   type AlignedToken,
   type Authoring,
+  type BlockList,
   buildBundle,
   buildScript,
+  changedBlocks,
   chunkKey,
   type LexiconEntry,
   proofItems,
@@ -19,6 +22,7 @@ import {
   type Script,
   type SourceBlock,
   type SpokenChunk,
+  source,
   type VoiceRecipe,
 } from "@narrakit/author";
 import { readBlocks } from "@narrakit/dom";
@@ -44,6 +48,15 @@ async function run(...command: string[]): Promise<string> {
   return out + err;
 }
 
+async function selectVoice(path: string, lang: string): Promise<VoiceRecipe> {
+  const config = await read(path);
+  const language = lang.toLowerCase().split("-")[0]!;
+  const voice = config.id ? config : (config[lang] ?? config[language]);
+  if (!voice?.id || (voice.lang && voice.lang.toLowerCase().split("-")[0] !== language))
+    throw new Error(`No matching voice for ${lang}`);
+  return voice;
+}
+
 const [mode, ...args] = process.argv.slice(2);
 const arg = (i: number): string => {
   const value = args[i];
@@ -51,7 +64,22 @@ const arg = (i: number): string => {
   return value;
 };
 
-if (mode === "draft") {
+if (mode === "blocks") {
+  const [path, work] = [arg(0), arg(1)];
+  const input: BlockList = await read(path);
+  if (Array.isArray(input)) throw new Error("Expected a versioned block list");
+  source(input);
+  const delta = args[3] ? changedBlocks(input, (await read(args[3])).sources) : input;
+  const lexicon = args[2] ? await read(args[2]) : [];
+  const items = proofItems(delta, lexicon);
+  await mkdir(work, { recursive: true });
+  await write(`${work}/blocks.json`, input);
+  await write(`${work}/author.json`, delta);
+  await Bun.write(
+    `${work}/proof.txt`,
+    /^zh/i.test(input.lang) ? proofPrompt(items) : JSON.stringify(items, null, 2),
+  );
+} else if (mode === "draft") {
   const [page, selector, work] = [arg(0), arg(1), arg(2)];
   const root = parseHTML(await Bun.file(page).text()).document.querySelector(selector);
   if (!root) throw new Error(`${selector} is not on the page`);
@@ -71,7 +99,7 @@ if (mode === "draft") {
   console.log(count.map(([k, v]) => `${k} ${v?.length}`).join(", "));
 } else if (mode === "chunks") {
   const [work, authoring, lexicon, voicePath] = [arg(0), arg(1), arg(2), arg(3)];
-  const voice: VoiceRecipe = await read(voicePath);
+
   const { script, problems } = buildScript(
     await read(`${work}/blocks.json`),
     (await read(authoring)) as Authoring,
@@ -82,6 +110,7 @@ if (mode === "draft") {
     console.error(`${problems.length} places need a decision; nothing was written.`);
     process.exit(1);
   }
+  const voice = await selectVoice(voicePath, script.lang);
   await mkdir(`${work}/${voice.id}`, { recursive: true });
   await write(`${work}/script.json`, script);
   const rows = new Map(
@@ -95,9 +124,10 @@ if (mode === "draft") {
   console.log(`${script.units.length} units, ${rows.size} chunks, ${chars} characters`);
 } else if (mode === "bundle") {
   const [work, voicePath, base] = [arg(0), arg(1), arg(2)];
-  const voice: VoiceRecipe = await read(voicePath);
-  const dir = `${work}/${voice.id}`;
+
   const script: Script = await read(`${work}/script.json`);
+  const voice = await selectVoice(voicePath, script.lang ?? "zh");
+  const dir = `${work}/${voice.id}`;
   const aligned = new Map(
     (await lines<{ id: string; tokens: AlignedToken[] }>(`${dir}/aligned.jsonl`)).map((r) => [
       r.id,
@@ -181,7 +211,7 @@ if (mode === "draft") {
   const digest = new Bun.CryptoHasher("sha256").update(await Bun.file(audio).bytes()).digest("hex");
   const { bundle, untimed } = buildBundle(script, chunks, {
     voice: voice.id,
-    lang: "zh",
+    lang: script.lang ?? "zh",
     audio: { digest, durationMs: Math.round((at / rate) * 1000) },
   });
   await Bun.write(`${base}.json`, `${JSON.stringify(bundle)}\n`);
@@ -189,4 +219,4 @@ if (mode === "draft") {
   console.log(
     `${(bundle.audio.durationMs / 1000).toFixed(0)} s, ${pieces - untimed}/${pieces} pieces have word timing, input ${m.input_i} LUFS`,
   );
-} else throw new Error("usage: narrakit draft|chunks|bundle ...");
+} else throw new Error("usage: narrakit blocks|draft|chunks|bundle ...");
