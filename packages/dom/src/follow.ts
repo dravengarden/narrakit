@@ -1,221 +1,237 @@
-import { type Bundle, type Cue, cueAt, type Range, seekTo } from "@narrakit/core";
-import { type Block, type BlockOptions, readBlocks, targetElements } from "./blocks.ts";
+import { BLOCK_CONTRACT, type Bundle, type Cue, cueAt, seekTo } from "@narrakit/core";
+import { painter, prose } from "./prose.ts";
+import { type ScrollOptions, scrolling } from "./scroll.ts";
 
-export interface FollowOptions extends BlockOptions {
-  /** Called when the reader taps a place that is narrated. */
+export interface FollowOptions extends ScrollOptions {
+  readonly locate: (root: Element, block: string, target?: string) => readonly Element[];
+  readonly announce: (root: Element, place: { block: string; target: string } | null) => void;
+  /** The host can ignore taps while paused. */
   readonly onSeek?: (ms: number) => void;
-  /** Whether the page may scroll now; also false while the reader scrolls by hand. */
-  readonly canScroll?: () => boolean;
-  /** Space at the top and bottom the current place should stay out of, in pixels. */
-  readonly margin?: number;
+  /** For engines exposing CSS highlights without reliable repainting. */
+  readonly overlay?: boolean;
 }
 
 export interface Follower {
-  /** Units whose block was found unchanged on the page, out of all units. */
-  readonly bound: readonly [found: number, total: number];
-  update(ms: number): void;
+  readonly following: boolean;
+  /** One clock sample in milliseconds. Pass a positive rate to interpolate sparse ticks. */
+  update(ms: number, rate?: number): void;
+  /** Keep the clock sample and replace the page binding. */
+  rebind(root?: HTMLElement, container?: HTMLElement | Window): void;
+  stopFollowing(): void;
+  resumeFollowing(): void;
   destroy(): void;
 }
 
-const HOLD_AFTER_SCROLL_MS = 3500;
-
-/** Rectangles for part of a prose block, one per visual line, in the layer's coordinates. */
-function lineBoxes(block: Block, [start, end]: Range, layer: Element): DOMRect[] {
-  const from = block.origin[start];
-  const to = block.origin[end - 1];
-  if (!from || !to) return [];
-  const range = document.createRange();
-  range.setStart(from[0], from[1]);
-  range.setEnd(to[0], to[1] + 1);
-  const base = layer.getBoundingClientRect();
-  const boxes: DOMRect[] = [];
-  for (const r of range.getClientRects()) {
-    if (r.width < 0.5) continue;
-    const x = r.x - base.x;
-    const y = r.y - base.y;
-    const last = boxes.at(-1);
-    // Inline code and links split a line into several rectangles of different heights.
-    if (last && y < last.y + last.height * 0.6 && y + r.height > last.y + last.height * 0.4) {
-      const top = Math.min(last.y, y);
-      const bottom = Math.max(last.y + last.height, y + r.height);
-      const left = Math.min(last.x, x);
-      const right = Math.max(last.x + last.width, x + r.width);
-      boxes[boxes.length - 1] = new DOMRect(left, top, right - left, bottom - top);
-    } else boxes.push(new DOMRect(x, y, r.width, r.height));
-  }
-  return boxes;
-}
-
-/**
- * Draws the current place of a narration onto a page. Text nodes are never split: prose gets boxes
- * in a layer behind the text, other blocks get attributes. A block whose content has changed
- * since the narration was made is not highlighted at all.
- */
-export function follow(root: HTMLElement, bundle: Bundle, options: FollowOptions = {}): Follower {
-  const byId = new Map(readBlocks(root, options).map((b) => [b.id, b]));
-  const find = (unit: Bundle["units"][number]) => {
-    const block = byId.get(unit.block);
-    return block && block.hash === unit.blockHash ? block : undefined;
-  };
-  const margin = options.margin ?? 96;
-  const abort = new AbortController();
-  const { signal } = abort;
-
-  const layer = document.createElement("div");
-  layer.className = "nk-layer";
-  layer.setAttribute("aria-hidden", "true");
+export function bind(root: HTMLElement, bundle: Bundle, options: FollowOptions): Follower {
+  const supported = bundle.contract === BLOCK_CONTRACT;
   const caption = document.createElement("div");
   caption.className = "nk-caption";
   caption.setAttribute("aria-hidden", "true");
   caption.hidden = true;
-  root.classList.add("nk-root");
-  root.prepend(layer);
-  document.body.append(caption);
-
-  let marked: Element[] = [];
-  let shown = "";
-  let word = "";
+  let abort = new AbortController();
+  const scroll = scrolling(options);
+  let paint = painter(root, !!options.overlay);
   let current: Cue | undefined;
-  let scrolledAt = Number.NEGATIVE_INFINITY;
+  let map: ReturnType<typeof prose> | undefined;
+  let marked: Element[] = [];
+  let announced = false;
+  let disposed = false;
+  let ms = -1;
+  let frame = 0;
 
-  const clear = () => {
+  function clear() {
     for (const e of marked) {
       e.removeAttribute("data-nk-active");
       e.removeAttribute("data-nk-lit");
     }
     marked = [];
-    layer.replaceChildren();
+    map = undefined;
+    paint.sentence.clear();
+    paint.word.clear();
     caption.hidden = true;
-  };
-  const mark = (e: Element, name: string) => {
-    e.setAttribute(name, "");
-    marked.push(e);
-  };
-  const box = (className: string, r: DOMRect) => {
-    const e = document.createElement("i");
-    e.className = className;
-    e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
-    return e;
-  };
-  const reveal = (elements: readonly { getBoundingClientRect(): DOMRect }[]) => {
-    if (performance.now() - scrolledAt < HOLD_AFTER_SCROLL_MS) return;
-    if (options.canScroll?.() === false || elements.length === 0) return;
-    const rects = elements.map((e) => e.getBoundingClientRect());
-    const top = Math.min(...rects.map((r) => r.top));
-    const bottom = Math.max(...rects.map((r) => r.bottom));
-    if (top >= margin && bottom <= innerHeight - margin) return;
-    const room = innerHeight - 2 * margin;
-    // Anything taller than the free area starts at its top; the rest is centred.
-    const by = bottom - top > room ? top - margin : (top + bottom - innerHeight) / 2;
-    if (Math.abs(by) < 4) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    scrollBy({ top: by, behavior: calm ? "auto" : "smooth" });
-  };
-
-  const paintWord = (cue: Cue, block: Block) => {
-    for (const e of layer.querySelectorAll(".nk-word")) e.remove();
-    if (cue.unit.kind === "prose") {
-      if (!cue.word) return;
-      const at = cue.unit.offset;
-      const range: Range = [at + cue.word[0], at + cue.word[1]];
-      layer.append(...lineBoxes(block, range, layer).map((r) => box("nk-word", r)));
-    } else if (cue.beat) {
-      const [a, b] = cue.word ?? [0, 0];
-      const say = cue.beat.say;
-      const now = document.createElement("b");
-      now.textContent = say.slice(a, b);
-      caption.replaceChildren(say.slice(0, a), now, say.slice(b));
-    }
-  };
-
-  const paint = (cue: Cue | undefined, scroll: boolean) => {
+  }
+  function end() {
     clear();
-    const block = cue && find(cue.unit);
-    if (!cue || !block) return;
-    if (cue.unit.kind === "prose") {
-      const { offset, text } = cue.unit;
-      const boxes = lineBoxes(block, [offset, offset + text.length], layer);
-      const elements = boxes.map((r) => box("nk-sentence", r));
-      layer.append(...elements);
-      if (scroll) reveal(elements);
-    } else {
-      const wanted = cue.beat?.targets ?? ["block"];
-      const found = wanted.map((t) => targetElements(block, t));
-      const lit = found.some((f) => f.length === 0) ? [] : found.flat();
-      const whole = lit.length === 0 || wanted.includes("block");
-      block.element.setAttribute("data-nk-active", whole ? "block" : "part");
-      marked.push(block.element);
-      if (!whole) for (const e of lit) mark(e, "data-nk-lit");
-      caption.hidden = !cue.beat;
-      if (scroll) reveal(whole ? [block.element] : lit);
+    current = undefined;
+    if (announced) options.announce(root, null);
+    announced = false;
+  }
+  function word(cue: Cue) {
+    const { unit, beat, word } = cue;
+    if (unit.kind === "prose") {
+      if (!map || !word) paint.word.clear();
+      else paint.word.paint(map.slice(unit.offset + word[0], unit.offset + word[1]));
+    } else if (beat && !caption.hidden) {
+      const [a, b] = word ?? [0, 0];
+      const now = document.createElement("b");
+      now.textContent = beat.say.slice(a, b);
+      caption.replaceChildren(beat.say.slice(0, a), now, beat.say.slice(b));
     }
-    paintWord(cue, block);
-  };
-
-  const keyOf = (cue: Cue) => `${cue.unitIndex}:${cue.beat ? cue.beat.startMs : ""}`;
-
-  const onScroll = () => {
-    scrolledAt = performance.now();
-  };
-  addEventListener("wheel", onScroll, { passive: true, signal });
-  addEventListener("touchmove", onScroll, { passive: true, signal });
-
-  root.addEventListener(
-    "click",
-    (event) => {
-      const target = event.target;
-      if (!options.onSeek || !(target instanceof Element)) return;
-      if (target.closest("a,button,input,summary,svg") || getSelection()?.toString()) return;
-      let found: Block | undefined;
-      for (const b of byId.values())
-        if (b.element.contains(target) && (!found || found.element.contains(b.element))) found = b;
-      if (!found) return;
-      let place: number | string | undefined;
-      if (found.kind === "prose") {
-        const { clientX: x, clientY: y } = event;
-        place = found.origin.findIndex(([node, i]) => {
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          const r = range.getBoundingClientRect();
-          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-        });
-        if (place < 0) return;
-      } else {
-        for (const [name, elements] of found.targets)
-          if (!name.startsWith("col:") && elements.some((e) => e.contains(target))) place ??= name;
+  }
+  function show(cue: Cue) {
+    const { unit, beat } = cue;
+    const id = unit.block;
+    const targets = beat?.targets ?? ["block"];
+    options.announce(root, { block: id, target: targets[0] ?? "block" });
+    announced = true;
+    const block = options.locate(root, id, "block")[0];
+    if (!block || block.closest("[data-chrome]")) return;
+    if (!block.closest("[data-changed]")) {
+      if (unit.kind === "prose") {
+        const index = prose(block);
+        const end = unit.offset + unit.text.length;
+        if (index.text.slice(unit.offset, end) === unit.text) {
+          map = index;
+          const sentence = index.slice(unit.offset, end);
+          scroll.reveal([...sentence.ranges, ...sentence.formulas]);
+          paint.sentence.paint(sentence);
+          word(cue);
+          return;
+        }
+      } else if (!targets.includes("block")) {
+        const groups = targets.map((t) => options.locate(root, id, t));
+        if (
+          groups.every(
+            (g) =>
+              g.length && g.every((e) => e !== block && !e.closest("[data-chrome],[data-changed]")),
+          )
+        ) {
+          marked = groups.flat();
+          for (const e of marked) e.setAttribute("data-nk-lit", "");
+        }
       }
-      const ms = seekTo(bundle, found.id, place);
-      if (ms !== undefined) options.onSeek(ms);
-    },
-    { signal },
-  );
+    }
+    block.setAttribute("data-nk-active", marked.length ? "part" : "block");
+    scroll.reveal(marked.length ? marked : [block]);
+    marked.push(block);
+    if (beat) {
+      if (!caption.parentNode) document.body.append(caption);
+      caption.hidden = false;
+      word(cue);
+    }
+  }
+  function draw(time: number, force = false) {
+    ms = time;
+    if (disposed || !supported || document.hidden) return;
+    const next = time >= bundle.audio.durationMs ? undefined : cueAt(bundle, time);
+    if (!next) {
+      if (current) end();
+      return;
+    }
+    if (force || next.unit !== current?.unit || next.beat !== current.beat) {
+      clear();
+      current = next;
+      show(next);
+    } else if (next.word !== current.word) {
+      current = next;
+      word(next);
+    }
+  }
 
-  // Fonts, images, and the reader's settings all move text without a scroll event.
-  const resized = new ResizeObserver(() => paint(current, false));
-  resized.observe(root);
+  function click(event: MouseEvent) {
+    const target = event.target;
+    if (
+      !options.onSeek ||
+      !(target instanceof Element) ||
+      event.defaultPrevented ||
+      getSelection()?.toString() ||
+      target.closest("a,button,input,summary,[data-chrome],[contenteditable]")
+    )
+      return;
+    const block = target.closest("[data-block]");
+    const id = block?.getAttribute("data-block");
+    if (!block || !id || !options.locate(root, id, "block").includes(block)) return;
+    let place: string | number | undefined;
+    if (!block.closest("[data-changed]")) {
+      if (block.getAttribute("data-kind") === "prose") {
+        const offset = prose(block).offset(event);
+        if (offset >= 0) place = offset;
+      } else {
+        // Ask the contract which beat contains the tap, including implicit table parts.
+        outer: for (const unit of bundle.units) {
+          if (unit.block !== id || unit.kind === "prose") continue;
+          for (const beat of unit.beats)
+            for (const key of beat.targets) {
+              if (
+                key !== "block" &&
+                options.locate(root, id, key).some((e) => e.contains(target))
+              ) {
+                place = key;
+                break outer;
+              }
+            }
+        }
+      }
+    }
+    const at = seekTo(bundle, id, place);
+    if (at !== undefined) options.onSeek(at);
+  }
+  function cancel() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  function listen(container?: HTMLElement | Window) {
+    if (!supported) return;
+    const { signal } = abort;
+    scroll.listen(signal, container);
+    if (options.onSeek) root.addEventListener("click", click, { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        cancel();
+        if (!document.hidden) draw(ms, true);
+      },
+      { signal },
+    );
+  }
+  listen();
 
   return {
-    bound: [bundle.units.filter(find).length, bundle.units.length],
-    update(ms) {
-      current = cueAt(bundle, ms);
-      const nextShown = current ? keyOf(current) : "";
-      const nextWord = current?.word ? current.word.join("-") : "";
-      if (nextShown !== shown) paint(current, true);
-      else if (nextWord !== word && current) {
-        const block = find(current.unit);
-        if (block) paintWord(current, block);
+    get following() {
+      return scroll.following;
+    },
+    stopFollowing: () => scroll.stop(),
+    resumeFollowing() {
+      if (disposed) return;
+      scroll.resume();
+      draw(ms, true);
+    },
+    update(time, rate = 0) {
+      cancel();
+      draw(time);
+      if (disposed || !supported || document.hidden || rate <= 0 || time >= bundle.audio.durationMs)
+        return;
+      const start = performance.now();
+      function tick() {
+        const elapsed = performance.now() - start;
+        draw(time + Math.min(elapsed, 350) * rate);
+        // A stalled host clock must not keep painting during buffering.
+        if (!disposed && !document.hidden && elapsed < 350 && ms < bundle.audio.durationMs)
+          frame = requestAnimationFrame(tick);
       }
-      shown = nextShown;
-      word = nextWord;
+      frame = requestAnimationFrame(tick);
+    },
+    rebind(next = root, container) {
+      if (disposed) return;
+
+      abort.abort();
+      end();
+      paint.destroy();
+      root = next;
+      abort = new AbortController();
+      paint = painter(root, !!options.overlay);
+      listen(container);
+      draw(ms, true);
     },
     destroy() {
+      disposed = true;
+      cancel();
       abort.abort();
-      resized.disconnect();
-      clear();
-      layer.remove();
+      end();
+      paint.destroy();
       caption.remove();
-      root.classList.remove("nk-root");
     },
   };
 }
+
+export const follow = bind;

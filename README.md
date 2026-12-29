@@ -33,16 +33,18 @@ $cli bundle out/work voices/private/d.json out/work/d/final  # final.m4a and fin
 ```
 
 Each voice reads the same script, so another voice repeats only the last three steps, and a player
-can switch voices inside a sentence. In the browser:
+can switch voices inside a sentence. To highlight a rendered page, replace the HTML draft
+step with `$cli blocks list.json out/work lexicon.json` and pass the page's contract functions
+to the browser player. HTML drafts still produce audio but have no versioned page binding.
 
 ```ts
 import { follow } from "@narrakit/web";
-const follower = follow(article, bundle, { onSeek: (ms) => player.seek(ms) });
+const follower = follow(article, bundle, { locate, announce, onSeek: (ms) => player.seek(ms) });
 follower.update(audio.currentTime * 1000); // once per frame while playing
 ```
 
-`scripts/pack-web.sh <version>` builds `@narrakit/web`, one file without dependencies (about
-5.5 KB compressed) plus its stylesheet.
+`scripts/pack-web.sh <version>` builds `@narrakit/web`, one file without dependencies and its stylesheet. See the
+[player guide](packages/dom/README.md) for the required block contract and clock options.
 
 ## Development
 

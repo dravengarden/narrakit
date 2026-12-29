@@ -7,8 +7,9 @@ out="$(mktemp -d -p "${TMPDIR:-/tmp}")"
 trap 'rm -rf "$out"' EXIT
 root="$out/package"
 mkdir -p "$root" dist
-bun build packages/dom/src/web.ts --target=browser --format=esm --outfile="$root/index.js" >/dev/null
+bun build packages/dom/src/web.ts --minify --target=browser --format=esm --outfile="$root/index.js" >/dev/null
 cp packages/dom/src/narrakit.css LICENSE "$root/"
+cp packages/dom/README.md "$root/"
 bunx tsc -p packages/dom --noEmit false --declaration --emitDeclarationOnly --rootDir packages \
   --outDir "$out/types"
 # Workspace imports resolve through node_modules, which tsc never emits, so core needs its own run.

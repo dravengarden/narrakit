@@ -19,4 +19,8 @@ test:
     bun test
 
 # Required before every commit.
-check: deps lint typecheck test
+check: deps lint typecheck test browser
+
+browser:
+    scripts/pack-web.sh 0.1.0
+    node scripts/browser.mjs

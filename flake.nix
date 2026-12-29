@@ -11,6 +11,8 @@
     in
     {
       devShells.${system}.default = pkgs.mkShell {
+        PLAYWRIGHT_DRIVER = "${pkgs.playwright-driver}";
+        PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
         packages = [
           pkgs.bun
           pkgs.nodejs_24
