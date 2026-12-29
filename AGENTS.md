@@ -6,4 +6,4 @@
 - Offsets are half-open UTF-16 ranges. Times are integer milliseconds.
 - Uncertain input is reported as unresolved or degraded. Never guess a reading or a highlight.
 - Never commit audio, model weights, voice recordings, or text taken from books: this repository
-  may become public. Benchmark sentences are written for the benchmark.
+  is public. Benchmark sentences are written for the benchmark.

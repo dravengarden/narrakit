@@ -1,7 +1,7 @@
 # narrakit
 
 Narration that knows what is on the screen: one bundle drives read-along highlighting on the web
-and captions in video. Early development; nothing is published.
+and captions in video. Early development; no package is published yet.
 
 The text a reader **sees**, the text a voice **says**, and the text an engine **receives** are kept
 apart and joined by a map, so `O(n)` can be spoken as "O n" and still light up as `O(n)`.
@@ -51,3 +51,8 @@ just check                              # required before every commit
 bun bench/rules.ts --list               # rule accuracy
 bun bench/proof.ts prompt out/proof.txt # model proofreading benchmark
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). It covers the code in this repository. Speech, recognition, and
+alignment models are downloaded separately and keep their own licenses.

@@ -8,7 +8,7 @@ trap 'rm -rf "$out"' EXIT
 root="$out/package"
 mkdir -p "$root" dist
 bun build packages/dom/src/web.ts --target=browser --format=esm --outfile="$root/index.js" >/dev/null
-cp packages/dom/src/narrakit.css "$root/"
+cp packages/dom/src/narrakit.css LICENSE "$root/"
 bunx tsc -p packages/dom --noEmit false --declaration --emitDeclarationOnly --rootDir packages \
   --outDir "$out/types"
 # Workspace imports resolve through node_modules, which tsc never emits, so core needs its own run.
@@ -25,6 +25,7 @@ cat > "$root/package.json" <<JSON
 {
   "name": "@narrakit/web",
   "version": "$version",
+  "license": "MIT",
   "type": "module",
   "sideEffects": ["*.css"],
   "exports": {
