@@ -1,7 +1,7 @@
 # narrakit
 
 Narration that knows what is on the screen: one bundle drives read-along highlighting on the web
-and captions in video. Early development; no package is published yet.
+and captions in video. Download [@narrakit/web 0.1.0](https://github.com/dravengarden/narrakit/releases/tag/web-v0.1.0) from GitHub Releases.
 
 The text a reader **sees**, the text a voice **says**, and the text an engine **receives** are kept
 apart and joined by a map, so `O(n)` can be spoken as "O n" and still light up as `O(n)`.
